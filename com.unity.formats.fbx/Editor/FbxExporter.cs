@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using UnityEditor.Formats.Fbx.Exporter.Visitors;
 using UnityEngine.Playables;
+using System.Security.Cryptography;
 
 [assembly: InternalsVisibleTo("Unity.Formats.Fbx.Editor.Tests")]
 [assembly: InternalsVisibleTo("Unity.ProBuilder.AddOns.Editor")]
@@ -178,8 +179,8 @@ namespace UnityEditor.Formats.Fbx.Exporter
         /// <summary>
         /// Map texture properties to FBX texture object
         /// </summary>
-        Dictionary<(Texture unityTexture, Vector2 offset, Vector2 scale, TextureWrapMode wrapModeU, TextureWrapMode wrapModeV), FbxFileTexture> TextureMap =
-            new Dictionary<(Texture unityTexture, Vector2 offset, Vector2 scale, TextureWrapMode wrapModeU, TextureWrapMode wrapModeV), FbxFileTexture>();
+        Dictionary<(string unityTexture, Vector2 offset, Vector2 scale, TextureWrapMode wrapModeU, TextureWrapMode wrapModeV), FbxFileTexture> TextureMap =
+            new Dictionary<(string unityTexture, Vector2 offset, Vector2 scale, TextureWrapMode wrapModeU, TextureWrapMode wrapModeV), FbxFileTexture>();
 
         /// <summary>
         /// Map a Unity mesh to an fbx node (for preserving instances)
@@ -625,6 +626,30 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 leftHandedVector[2]);
         }
 
+        int textureIndex = 0;
+        HashSet<string> textureHashes = new();
+
+        // https://stackoverflow.com/a/51317663/1180879
+        public static Texture2D DeCompressTexture(Texture2D source)
+        {
+            RenderTexture renderTex = RenderTexture.GetTemporary(
+                        source.width,
+                        source.height,
+                        0,
+                        RenderTextureFormat.Default,
+                        RenderTextureReadWrite.sRGB);
+
+            Graphics.Blit(source, renderTex);
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = renderTex;
+            Texture2D readableText = new Texture2D(source.width, source.height);
+            readableText.ReadPixels(new Rect(0, 0, renderTex.width, renderTex.height), 0, 0);
+            readableText.Apply();
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(renderTex);
+            return readableText;
+        }
+
         /// <summary>
         /// Exports a texture from Unity to FBX.
         /// The texture must be a property on the unityMaterial; it gets
@@ -656,10 +681,45 @@ namespace UnityEditor.Formats.Fbx.Exporter
             }
 
             // Find its filename
-            var textureSourceFullPath = AssetDatabase.GetAssetPath(unityTexture);
+            var textureSourceFullPath = string.Empty; // AssetDatabase.GetAssetPath(unityTexture);
+            string hash = null;
             if (string.IsNullOrEmpty(textureSourceFullPath))
             {
-                return false;
+                // Extract the texture and save it to disk
+                if (unityTexture is not Texture2D unityTexture2d) return false;
+                Texture2D newTexture = DeCompressTexture(unityTexture2d);
+
+                if (fbxPropName == FbxSurfaceMaterial.sNormalMap)
+                {
+                    // Normal maps need to be unpacked
+                    Color[] pixels = newTexture.GetPixels();
+
+                    for (int i = 0; i < pixels.Length; ++i)
+                    {
+                        var pixel = pixels[i];
+                        float r = pixel.a;
+                        float g = pixel.g;
+
+                        double dr = r * 2 - 1;
+                        double dg = r * 2 - 1;
+                        float b = (float)System.Math.Sqrt(1 - System.Math.Min(1f, System.Math.Max(0f, dr * dr + dg * dg)));
+                        pixels[i] = new Color(r, g, b);
+                    }
+
+                    newTexture.SetPixels(pixels);
+                }
+
+                var texturePng = newTexture.EncodeToPNG();
+                hash = System.BitConverter.ToString(SHA256.Create().ComputeHash(texturePng));
+                string dirPath = Path.Combine(Path.GetDirectoryName(LastFilePath), "fbx_textures");
+                textureSourceFullPath = Path.Combine(dirPath, $"{textureIndex}.png");
+                if (textureHashes.Add(hash))
+                {
+                    EnsureDirectory(textureSourceFullPath);
+                    File.WriteAllBytes(textureSourceFullPath, texturePng);
+                    ++textureIndex;
+                }
+                UnityEngine.Object.Destroy(newTexture);
             }
 
             // get absolute filepath to texture
@@ -683,7 +743,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             var wrapModeU = unityTexture.wrapModeU;
             var wrapModeV = unityTexture.wrapModeV;
 
-            var tuple = (unityTexture, offset, scale, wrapModeU, wrapModeV);
+            var tuple = (hash ?? textureSourceFullPath, offset, scale, wrapModeU, wrapModeV);
 
             FbxFileTexture fbxTexture;
             // Find or create an fbx texture and link it up to the fbx material.
@@ -822,9 +882,23 @@ namespace UnityEditor.Formats.Fbx.Exporter
             }
 
             // Export the textures from Unity standard materials to FBX.
-            ExportTexture(unityMaterial, "_MainTex", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
-            ExportTexture(unityMaterial, "_EmissionMap", fbxMaterial, FbxSurfaceMaterial.sEmissive);
-            ExportTexture(unityMaterial, "_BumpMap", fbxMaterial, FbxSurfaceMaterial.sNormalMap);
+            if (unityMaterial.shader.name == "Puga/CC_Character_Shader")
+            {
+                ExportTexture(unityMaterial, "_Albedo", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
+                ExportTexture(unityMaterial, "_MaskTex", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
+                ExportTexture(unityMaterial, "_MaskTex2", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
+                ExportTexture(unityMaterial, "_Normal", fbxMaterial, FbxSurfaceMaterial.sNormalMap);
+            }
+            else if (unityMaterial.shader.name == "Puga/CC_Character_Eye_Shader")
+            {
+                ExportTexture(unityMaterial, "_EyeAlpha", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
+            }
+            else
+            {
+                ExportTexture(unityMaterial, "_MainTex", fbxMaterial, FbxSurfaceMaterial.sDiffuse);
+                ExportTexture(unityMaterial, "_EmissionMap", fbxMaterial, FbxSurfaceMaterial.sEmissive);
+                ExportTexture(unityMaterial, "_BumpMap", fbxMaterial, FbxSurfaceMaterial.sNormalMap);
+            }
             if (specular)
             {
                 ExportTexture(unityMaterial, "_SpecGlossMap", fbxMaterial, FbxSurfaceMaterial.sSpecular);
@@ -1668,25 +1742,25 @@ namespace UnityEditor.Formats.Fbx.Exporter
             switch (unityLight.type)
             {
                 case LightType.Directional:
-                {
-                    break;
-                }
+                    {
+                        break;
+                    }
                 case LightType.Spot:
-                {
-                    // Set the angle of the light's spotlight cone in degrees.
-                    fbxLight.InnerAngle.Set(unityLight.spotAngle);
-                    fbxLight.OuterAngle.Set(unityLight.spotAngle);
-                    break;
-                }
+                    {
+                        // Set the angle of the light's spotlight cone in degrees.
+                        fbxLight.InnerAngle.Set(unityLight.spotAngle);
+                        fbxLight.OuterAngle.Set(unityLight.spotAngle);
+                        break;
+                    }
                 case LightType.Point:
-                {
-                    break;
-                }
+                    {
+                        break;
+                    }
                 case LightType.Rectangle:
-                {
-                    // TODO: areaSize: The size of the area light by scaling the node XY
-                    break;
-                }
+                    {
+                        // TODO: areaSize: The size of the area light by scaling the node XY
+                        break;
+                    }
             }
             // The color of the light.
             var unityLightColor = unityLight.color;
@@ -2099,6 +2173,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
         internal static void ExportAnimationKeys(AnimationCurve uniAnimCurve, FbxAnimCurve fbxAnimCurve,
             UnityToMayaConvertSceneHelper convertSceneHelper)
         {
+#if false
             // Copy Unity AnimCurve to FBX AnimCurve.
             // NOTE: only cubic keys are supported by the FbxImporter
             using (new FbxAnimCurveModifyHelper(new List<FbxAnimCurve> {fbxAnimCurve}))
@@ -2149,6 +2224,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     );
                 }
             }
+#endif
         }
 
         /// <summary>
@@ -2411,6 +2487,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
         /// </summary>
         private void ExportAnimationClip(AnimationClip uniAnimClip, GameObject uniRoot, FbxScene fbxScene)
         {
+#if false
             if (!uniAnimClip || !uniRoot || fbxScene == null) return;
 
             if (Verbose)
@@ -2588,6 +2665,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 }
                 rot.Animate(unityGo.transform, fbxNode, fbxAnimLayer, Verbose);
             }
+#endif
         }
 
         /// <summary>
@@ -2993,11 +3071,13 @@ namespace UnityEditor.Formats.Fbx.Exporter
             if (ExportOptions.UseMayaCompatibleNames)
             {
                 fbxName = ConvertToMayaCompatibleName(unityGo.name);
+#if false
                 if (ExportOptions.AllowSceneModification)
                 {
                     Undo.RecordObject(unityGo, "rename " + fbxName);
                     unityGo.name = fbxName;
                 }
+#endif
             }
 
             FbxNode fbxNode = FbxNode.Create(fbxScene, GetUniqueFbxNodeName(fbxName));
@@ -3038,6 +3118,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 Debug.Log(string.Format("exporting {0}", fbxNode.GetName()));
 
             numObjectsExported++;
+#if false
             if (EditorUtility.DisplayCancelableProgressBar(
                 ProgressBarTitle,
                 string.Format("Creating FbxNode {0}/{1}", numObjectsExported, objectCount),
@@ -3046,6 +3127,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 // cancel silently
                 return -1;
             }
+#endif
 
             ExportTransform(unityGo.transform, fbxNode, newCenter, exportType);
 
@@ -3229,6 +3311,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     fbxNode = CreateFbxNode(bone, fbxScene);
 
                     exportProgress++;
+#if false
                     if (EditorUtility.DisplayCancelableProgressBar(
                         ProgressBarTitle,
                         string.Format("Creating FbxNode {0}/{1}", exportProgress, objectCount),
@@ -3237,6 +3320,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                         // cancel silently
                         return false;
                     }
+#endif
                     ExportBoneTransform(fbxNode, fbxScene, bone.transform, boneInfo);
                 }
             }
@@ -3265,6 +3349,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 fbxNode = CreateFbxNode(unityGo, fbxScene);
 
                 exportProgress++;
+#if false
                 if (EditorUtility.DisplayCancelableProgressBar(
                     ProgressBarTitle,
                     string.Format("Creating FbxNode {0}/{1}", exportProgress, objectCount),
@@ -3273,6 +3358,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     // cancel silently
                     return false;
                 }
+#endif
 
                 ExportTransform(unityGo.transform, fbxNode, newCenter, exportType);
             }
@@ -3546,6 +3632,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
             var exportData = new AnimationOnlyExportData();
 
+#if false
             int depthFromRootAnimation = int.MaxValue;
             Animation rootAnimation = null;
             foreach (var anim in legacyAnim)
@@ -3618,6 +3705,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     }
                 }
             }
+#endif
             return exportData;
         }
 
@@ -3633,6 +3721,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             foreach (KeyValuePair<GameObject, FbxNode> entry in MapUnityObjectToFbxNode)
             {
                 numObjectsExported++;
+#if false
                 if (EditorUtility.DisplayCancelableProgressBar(
                     ProgressBarTitle,
                     string.Format("Exporting Components for GameObject {0}/{1}", numObjectsExported, objectCount),
@@ -3641,6 +3730,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     // cancel silently
                     return false;
                 }
+#endif
 
                 var unityGo = entry.Key;
                 var fbxNode = entry.Value;
@@ -4083,16 +4173,19 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     return 0;
                 }
 
+#if false
                 // make a temporary copy of the original metafile
                 string originalMetafilePath = "";
                 if (ExportOptions.PreserveImportSettings && File.Exists(m_lastFilePath))
                 {
                     originalMetafilePath = SaveMetafile();
                 }
+#endif
 
                 // delete old file, move temp file
                 ReplaceFile();
 
+#if false
                 // refresh the database so Unity knows the file's been deleted
                 AssetDatabase.Refresh();
 
@@ -4101,15 +4194,18 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 {
                     ReplaceMetafile(originalMetafilePath);
                 }
+#endif
 
                 return status == true ? NumNodes : 0;
             }
             finally
             {
+#if false
                 // You must clear the progress bar when you're done,
                 // otherwise it never goes away and many actions in Unity
                 // are blocked (e.g. you can't quit).
                 EditorUtility.ClearProgressBar();
+#endif
 
                 // make sure the temp file is deleted, no matter
                 // when we return
@@ -4121,6 +4217,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
         static bool ExportProgressCallback(float percentage, string status)
         {
+#if false
             // Convert from percentage to [0,1].
             // Then convert from that to [0.5,1] because the first half of
             // the progress bar was for creating the scene.
@@ -4135,6 +4232,9 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
             // Unity says "true" for "cancel"; FBX wants "true" for "continue"
             return !cancel;
+#endif
+
+            return true;
         }
 
         /// <summary>
@@ -4198,6 +4298,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             }
         }
 
+#if false
         private string SaveMetafile()
         {
             var tempMetafilePath = Path.GetTempFileName();
@@ -4313,13 +4414,16 @@ namespace UnityEditor.Formats.Fbx.Exporter
         {
             return true;
         }
+#endif
 
         internal static void DisplayNoSelectionDialog()
         {
+#if false
             UnityEditor.EditorUtility.DisplayDialog(
                 string.Format("{0} Warning", PACKAGE_UI_NAME),
                 "No GameObjects selected for export.",
                 "Ok");
+#endif
         }
 
         //
@@ -4809,6 +4913,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             return basename + "." + extension;
         }
 
+#if false
         private static void OnExport()
         {
             GameObject[] selectedGOs = Selection.GetFiltered<GameObject>(SelectionMode.TopLevel);
@@ -4846,6 +4951,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 AssetDatabase.Refresh();
             }
         }
+#endif
 
         /// <summary>
         /// Exports a single Unity GameObject to an FBX file,
@@ -4954,7 +5060,8 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
             if (objects == null)
             {
-                objects = Selection.objects;
+                //objects = Selection.objects;
+                return null;
             }
 
             if (exportData == null)

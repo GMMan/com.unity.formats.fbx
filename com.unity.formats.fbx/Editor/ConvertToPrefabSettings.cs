@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace UnityEditor.Formats.Fbx.Exporter
 {
+#if false
     [CustomEditor(typeof(ConvertToPrefabSettings))]
     internal class ConvertToPrefabSettingsEditor : UnityEditor.Editor
     {
@@ -71,6 +72,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             GUILayout.EndHorizontal();
         }
     }
+#endif
 
     internal class ConvertToPrefabSettings : ExportOptionsSettingsBase<ConvertToPrefabSettingsSerialize>
     {}

@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace UnityEditor.Formats.Fbx.Exporter
 {
+#if false
     [CustomEditor(typeof(ExportModelSettings))]
     internal class ExportModelSettingsEditor : UnityEditor.Editor
     {
@@ -131,6 +132,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             GUILayout.EndHorizontal();
         }
     }
+#endif
 
     /// <summary>
     /// Interface of export options that you can set when exporting to FBX.

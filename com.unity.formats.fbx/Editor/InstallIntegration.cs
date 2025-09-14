@@ -785,6 +785,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
         /// <param name="dcc">Dcc name.</param>
         private static void ShowSuccessDialog(string dcc, int exitCode)
         {
+#if false
             string title, message, customMessage;
             if (exitCode != 0)
             {
@@ -805,6 +806,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 message = string.Format(customMessage, dcc);
             }
             UnityEditor.EditorUtility.DisplayDialog(title, message, "Ok");
+#endif
         }
 
         public static void InstallDCCIntegration()
@@ -861,6 +863,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
         private static bool DecompressIntegrationZipFile(string zipPath, DCCIntegration dcc)
         {
+#if false
             // prompt user to enter location to unzip file
             var unzipFolder = EditorUtility.OpenFolderPanel(string.Format("Select Location to Save {0} Integration", dcc.DccDisplayName), ExportSettings.IntegrationSavePath, "");
             if (string.IsNullOrEmpty(unzipFolder))
@@ -920,6 +923,9 @@ namespace UnityEditor.Formats.Fbx.Exporter
             dcc.SetIntegrationFolderPath(unzipFolder);
 
             return true;
+#endif
+
+            return false;
         }
 
         /// <summary>
@@ -951,6 +957,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             }
         }
 
+#if false
         public static void DecompressZip(string zipPath, string destPath)
         {
             System.Diagnostics.Process myProcess = new System.Diagnostics.Process();
@@ -986,5 +993,6 @@ namespace UnityEditor.Formats.Fbx.Exporter
             // in case we unzip inside the Assets folder, make sure it updates
             AssetDatabase.Refresh();
         }
+#endif
     }
 }

@@ -1,3 +1,4 @@
+#if false
 using System.Collections.Generic;
 using JetBrains.Annotations;
 using UnityEditor.Timeline.Actions;
@@ -35,3 +36,4 @@ namespace UnityEditor.Formats.Fbx.Exporter
         }
     }
 }
+#endif

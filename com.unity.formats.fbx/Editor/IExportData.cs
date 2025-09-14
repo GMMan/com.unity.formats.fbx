@@ -75,6 +75,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             // when driven by an animator or animation component.
             this.animationClips.Add(animClip, rootObject);
 
+#if false
             foreach (EditorCurveBinding uniCurveBinding in AnimationUtility.GetCurveBindings(animClip))
             {
                 Object uniObj = AnimationUtility.GetAnimatedObject(rootObject, uniCurveBinding);
@@ -111,6 +112,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
                 this.goExportSet.Add(unityGo);
             }
+#endif
         }
 
         /// <summary>
@@ -141,7 +143,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             object parentTrack = timelineClip.GetParentTrack();
             AnimationTrack animTrack = parentTrack as AnimationTrack;
 
-            var inspectedDirector = director ? director : UnityEditor.Timeline.TimelineEditor.inspectedDirector;
+            var inspectedDirector = director; // ? director : UnityEditor.Timeline.TimelineEditor.inspectedDirector;
             if (!inspectedDirector)
             {
                 Debug.LogWarning("No Timeline selected in inspector, cannot retrieve GameObject bound to track");

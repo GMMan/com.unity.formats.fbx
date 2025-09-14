@@ -1,3 +1,4 @@
+#if false
 #if UNITY_2018_1_OR_NEWER && !UNITY_2023_1_OR_NEWER
 
 using UnityEditor.Presets;
@@ -52,4 +53,5 @@ namespace UnityEditor.Formats.Fbx.Exporter
         }
     }
 }
+#endif
 #endif

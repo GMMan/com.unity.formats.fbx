@@ -68,6 +68,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
             public static Vector2 GetSizeOfMainGameView()
             {
+#if false
 #if UNITY_2020_1_OR_NEWER
                 return Handles.GetMainGameViewSize();
 #else
@@ -76,6 +77,9 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 System.Object Res = GetSizeOfMainGameView.Invoke(null, null);
                 return (Vector2)Res;
 #endif // UNITY_2020_1_OR_NEWER
+#endif
+
+                return new Vector2(Screen.currentResolution.width, Screen.currentResolution.height);
             }
 
             /// <summary>

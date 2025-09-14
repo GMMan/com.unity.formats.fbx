@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
+#if false
 using UnityEditor.Presets;
+#endif
 
 namespace UnityEditor.Formats.Fbx.Exporter
 {
@@ -110,6 +112,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             : base(info, context) {}
     }
 
+#if false
     [CustomEditor(typeof(ExportSettings))]
     internal class ExportSettingsEditor : UnityEditor.Editor
     {
@@ -546,6 +549,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 .Distinct();
         }
     }
+#endif
 
     [FilePath("ProjectSettings/FbxExportSettings.asset", FilePathAttribute.Location.ProjectFolder)]
     internal class ExportSettings : ScriptableObject
@@ -598,7 +602,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 {
                     Directory.CreateDirectory(directoryName);
                 }
-                System.IO.File.WriteAllText(filePath, EditorJsonUtility.ToJson(s_Instance, true));
+                System.IO.File.WriteAllText(filePath, JsonUtility.ToJson(s_Instance, true));
             }
         }
 
@@ -1332,6 +1336,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
 
         internal enum DCCType { Maya, Max };
 
+#if false
         internal static void AddDCCOption(string newOption, DCCType dcc)
         {
             if (Application.platform == RuntimePlatform.OSXEditor && dcc == DCCType.Maya)
@@ -1382,6 +1387,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             dccOptionPaths.Add(newOption);
             instance.SelectedDCCApp = dccOptionPaths.Count - 1;
         }
+#endif
 
         /// <summary>
         /// Ask the version number by running maya.
@@ -1869,7 +1875,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
                 try
                 {
                     var fileData = System.IO.File.ReadAllText(filePath);
-                    EditorJsonUtility.FromJsonOverwrite(fileData, s_Instance);
+                    JsonUtility.FromJsonOverwrite(fileData, s_Instance);
                 }
                 catch (Exception xcp)
                 {
@@ -1919,11 +1925,13 @@ namespace UnityEditor.Formats.Fbx.Exporter
             {
                 relativePath = relativePath.Substring(1);
             }
+#if false
             if (location == FilePathAttribute.Location.PreferencesFolder)
             {
                 this.filepath = InternalEditorUtility.unityPreferencesFolder + "/" + relativePath;
             }
             else
+#endif
             {
                 this.filepath = relativePath;
             }
