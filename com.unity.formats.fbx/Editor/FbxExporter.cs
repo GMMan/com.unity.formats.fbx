@@ -1742,25 +1742,25 @@ namespace UnityEditor.Formats.Fbx.Exporter
             switch (unityLight.type)
             {
                 case LightType.Directional:
-                    {
-                        break;
-                    }
+                {
+                    break;
+                }
                 case LightType.Spot:
-                    {
-                        // Set the angle of the light's spotlight cone in degrees.
-                        fbxLight.InnerAngle.Set(unityLight.spotAngle);
-                        fbxLight.OuterAngle.Set(unityLight.spotAngle);
-                        break;
-                    }
+                {
+                    // Set the angle of the light's spotlight cone in degrees.
+                    fbxLight.InnerAngle.Set(unityLight.spotAngle);
+                    fbxLight.OuterAngle.Set(unityLight.spotAngle);
+                    break;
+                }
                 case LightType.Point:
-                    {
-                        break;
-                    }
+                {
+                    break;
+                }
                 case LightType.Rectangle:
-                    {
-                        // TODO: areaSize: The size of the area light by scaling the node XY
-                        break;
-                    }
+                {
+                    // TODO: areaSize: The size of the area light by scaling the node XY
+                    break;
+                }
             }
             // The color of the light.
             var unityLightColor = unityLight.color;
