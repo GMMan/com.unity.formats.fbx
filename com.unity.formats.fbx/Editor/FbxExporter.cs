@@ -630,14 +630,14 @@ namespace UnityEditor.Formats.Fbx.Exporter
         HashSet<string> textureHashes = new();
 
         // https://stackoverflow.com/a/51317663/1180879
-        public static Texture2D DeCompressTexture(Texture2D source)
+        public static Texture2D DeCompressTexture(Texture2D source, bool isNormal)
         {
             RenderTexture renderTex = RenderTexture.GetTemporary(
                         source.width,
                         source.height,
                         0,
                         RenderTextureFormat.Default,
-                        RenderTextureReadWrite.sRGB);
+                        isNormal ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
 
             Graphics.Blit(source, renderTex);
             RenderTexture previous = RenderTexture.active;
@@ -687,7 +687,7 @@ namespace UnityEditor.Formats.Fbx.Exporter
             {
                 // Extract the texture and save it to disk
                 if (unityTexture is not Texture2D unityTexture2d) return false;
-                Texture2D newTexture = DeCompressTexture(unityTexture2d);
+                Texture2D newTexture = DeCompressTexture(unityTexture2d, fbxPropName == FbxSurfaceMaterial.sNormalMap);
 
                 if (fbxPropName == FbxSurfaceMaterial.sNormalMap)
                 {
@@ -697,12 +697,12 @@ namespace UnityEditor.Formats.Fbx.Exporter
                     for (int i = 0; i < pixels.Length; ++i)
                     {
                         var pixel = pixels[i];
-                        float r = pixel.a;
+                        float r = pixel.r * pixel.a;
                         float g = pixel.g;
 
                         double dr = r * 2 - 1;
                         double dg = r * 2 - 1;
-                        float b = (float)System.Math.Sqrt(1 - System.Math.Min(1f, System.Math.Max(0f, dr * dr + dg * dg)));
+                        float b = (float)(System.Math.Sqrt(1.0 - System.Math.Min(1.0, System.Math.Max(0.0, dr * dr + dg * dg))) / 2.0 + 0.5);
                         pixels[i] = new Color(r, g, b);
                     }
 
